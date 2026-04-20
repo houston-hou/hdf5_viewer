@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LeRobot HDF5 Viewer</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">LeRobot HDF5 Viewer</p>
+        <h1>HDF5 训练数据清洗</h1>
+        <p class="subtitle">支持逐帧浏览、区间删除、任务 ID 修改，并直接把修改写回 HDF5，同时更新 viewer 元数据与 `info.json` 标记。</p>
+      </div>
+      <div class="hero-stats">
+        <div class="stat-card">
+          <span>当前数据集</span>
+          <strong id="datasetName">-</strong>
+        </div>
+        <div class="stat-card">
+          <span>Episode 数量</span>
+          <strong id="episodeCount">-</strong>
+        </div>
+        <div class="stat-card">
+          <span>FPS / 总帧数</span>
+          <strong id="fpsValue">-</strong>
+        </div>
+      </div>
+    </header>
+
+    <section class="control-panel panel">
+      <label class="control-block">
+        <span>选择数据集</span>
+        <select id="datasetSelect"></select>
+      </label>
+      <label class="control-block">
+        <span>选择 Episode</span>
+        <select id="episodeSelect"></select>
+      </label>
+      <label class="control-block">
+        <span>跳转 Episode 编号</span>
+        <input id="episodeInput" type="number" min="0" step="1" placeholder="例如 2">
+      </label>
+      <div class="control-actions">
+        <button id="loadButton" type="button">加载</button>
+        <button id="prevEpisodeButton" type="button">上一条</button>
+        <button id="nextEpisodeButton" type="button">下一条</button>
+      </div>
+    </section>
+
+    <section class="status-bar panel">
+      <div>当前 Episode: <strong id="currentEpisodeLabel">-</strong></div>
+      <div id="statusMessage">等待加载</div>
+    </section>
+
+    <section class="task-grid">
+      <article class="panel task-card">
+        <div class="section-head">
+          <h2>任务信息</h2>
+          <span id="taskIndexLabel">task -</span>
+        </div>
+        <p id="taskText" class="task-text">等待加载</p>
+        <div id="taskTags" class="tag-list"></div>
+      </article>
+
+      <article class="panel task-card">
+        <div class="section-head">
+          <h2>Episode 概览</h2>
+          <span id="episodeLengthLabel">-</span>
+        </div>
+        <div id="episodeMeta" class="meta-grid"></div>
+      </article>
+    </section>
+
+    <section class="editor-grid">
+      <article class="panel editor-card">
+        <div class="section-head">
+          <div>
+            <h2>区间编辑</h2>
+            <p id="segmentSummary" class="muted">等待加载</p>
+          </div>
+          <span id="selectedSegmentBadge">未选择区间</span>
+        </div>
+
+        <div class="selection-grid">
+          <label class="control-block">
+            <span>起始 row</span>
+            <input id="selectionStartInput" type="number" min="0" step="1">
+          </label>
+          <label class="control-block">
+            <span>结束 row</span>
+            <input id="selectionEndInput" type="number" min="0" step="1">
+          </label>
+          <div class="control-actions compact-actions">
+            <button id="useCurrentAsStartButton" type="button">当前帧设为起点</button>
+            <button id="useCurrentAsEndButton" type="button">当前帧设为终点</button>
+            <button id="selectCurrentSliceButton" type="button">选中当前切片</button>
+          </div>
+        </div>
+
+        <div id="selectionHint" class="selection-hint">row 区间未选择</div>
+
+        <div class="selection-grid editor-fields">
+          <label class="control-block">
+            <span>选择 task_id</span>
+            <select id="segmentTaskIndexInput"></select>
+          </label>
+          <div class="task-preview-block">
+            <span>任务描述</span>
+            <div id="segmentPromptInput" class="task-preview">等待加载</div>
+          </div>
+        </div>
+
+        <div class="control-actions">
+          <button id="applySegmentButton" type="button">应用到草稿</button>
+          <button id="deleteSegmentButton" type="button" class="danger-button">删除选中区间</button>
+          <button id="undoButton" type="button">撤销</button>
+          <button id="saveButton" type="button">保存到 hdf5</button>
+          <button id="deleteEpisodeButton" type="button" class="danger-button">删除整条数据</button>
+        </div>
+      </article>
+
+      <article class="panel segment-list-card">
+        <div class="section-head">
+          <h2>任务切片</h2>
+          <span id="segmentCountLabel">0</span>
+        </div>
+        <div id="segmentList" class="segment-list"></div>
+      </article>
+    </section>
+
+    <section class="timeline-panel panel">
+      <div class="timeline-actions">
+        <button id="togglePlaybackButton" type="button">播放</button>
+        <button id="prevFrameButton" type="button">上一帧</button>
+        <button id="nextFrameButton" type="button">下一帧</button>
+      </div>
+      <span id="currentTimeLabel">00:00.0</span>
+      <input id="timelineRange" type="range" min="0" max="0" step="1" value="0">
+      <span id="durationLabel">00:00.0</span>
+      <label class="fps-inline">
+        <span>显示 FPS</span>
+        <input id="displayFpsInput" type="number" min="1" step="1" value="30">
+      </label>
+      <div class="frame-readout">
+        <strong id="frameLabel">frame 0</strong>
+        <span id="rowLabel">row 0</span>
+      </div>
+      <div class="selection-bar-shell">
+        <div class="selection-bar-head">
+          <strong>拖拽选择区间</strong>
+          <span id="selectionBarLabel">未选择</span>
+        </div>
+        <div id="selectionTimeline" class="selection-timeline">
+          <div id="selectionTimelineRange" class="selection-timeline-range"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="camera-panel panel">
+      <div class="section-head">
+        <h2>相机画面</h2>
+        <span id="cameraSummary">等待加载</span>
+      </div>
+      <div id="imageGrid" class="image-grid"></div>
+    </section>
+
+    <section class="analysis-grid">
+      <article class="panel chart-card">
+        <div class="section-head chart-head">
+          <div>
+            <h2>数值字段曲线</h2>
+            <p id="featureMeta" class="muted">等待加载</p>
+          </div>
+          <select id="featureSelect"></select>
+        </div>
+        <div class="chart-shell">
+          <canvas id="featureChart" height="260"></canvas>
+        </div>
+        <div id="valueList" class="value-list"></div>
+      </article>
+
+      <article class="panel detail-card">
+        <div class="section-head">
+          <h2>当前帧字段</h2>
+          <span id="frameTaskLabel">-</span>
+        </div>
+        <div id="rowSummary" class="meta-grid compact"></div>
+        <pre id="rowJson" class="json-view">等待加载</pre>
+      </article>
+    </section>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
